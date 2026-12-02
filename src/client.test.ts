@@ -46,6 +46,15 @@ test('Responses uses its own endpoint and returns only completed assistant outpu
   expect(JSON.parse(options.body)).toEqual({ model: input.model, input: input.prompt, stream: false, background: false, store: false, max_output_tokens: 512 });
 });
 
+test('omitted optional inputs receive defaults when the host does not apply schema defaults', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(Response.json(chat)).mockResolvedValueOnce(Response.json(responses));
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(chatCompletion({ prompt: 'Hello', confirmed: true }, 'fixture-key')).resolves.toMatchObject({ requestedModel: 'gpt-4.1-mini' });
+  await expect(responseText({ prompt: 'Hello', confirmed: true }, 'fixture-key')).resolves.toMatchObject({ requestedModel: 'gpt-4.1-mini' });
+  expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toEqual({ model: 'gpt-4.1-mini', messages: [{ role: 'user', content: 'Hello' }], stream: false, store: false, max_completion_tokens: 1024 });
+  expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({ model: 'gpt-4.1-mini', input: 'Hello', stream: false, background: false, store: false, max_output_tokens: 1024 });
+});
+
 test('confirmation, key, prompt, model and token bounds fail before any request', async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);

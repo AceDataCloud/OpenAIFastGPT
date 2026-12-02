@@ -1,8 +1,8 @@
 export type TextInput = {
-  model: string;
+  model?: string;
   prompt: string;
-  maxOutputTokens: number;
-  confirmed: boolean;
+  maxOutputTokens?: number;
+  confirmed?: boolean;
 };
 
 export type TextOutput = {
@@ -27,18 +27,19 @@ function tokens(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-function validate(input: TextInput, apiKey: string): { model: string; prompt: string; key: string } {
+function validate(input: TextInput, apiKey: string): { model: string; prompt: string; key: string; maxOutputTokens: number } {
   const key = apiKey.trim();
   if (!key || /^Bearer\s/i.test(key)) throw new Error('Enter the application API key without the Bearer prefix.');
-  const model = input.model.trim();
-  const prompt = input.prompt.trim();
+  const model = input.model == null ? 'gpt-4.1-mini' : typeof input.model === 'string' ? input.model.trim() : '';
+  const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : '';
+  const maxOutputTokens = input.maxOutputTokens ?? 1024;
   if (!/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/.test(model)) throw new Error('Enter a valid text model name.');
   if (!prompt || prompt.length > 8000) throw new Error('Enter text up to 8000 characters.');
-  if (!Number.isInteger(input.maxOutputTokens) || input.maxOutputTokens < 1 || input.maxOutputTokens > 4096) {
+  if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 4096) {
     throw new Error('Set the output token limit between 1 and 4096.');
   }
   if (input.confirmed !== true) throw new Error('Confirm the billable request before running this tool.');
-  return { model, prompt, key };
+  return { model, prompt, key, maxOutputTokens };
 }
 
 async function post(path: string, key: string, payload: unknown): Promise<{ body: Record<string, unknown>; traceId: string }> {
@@ -68,13 +69,13 @@ async function post(path: string, key: string, payload: unknown): Promise<{ body
 }
 
 export async function chatCompletion(input: TextInput, apiKey: string): Promise<TextOutput> {
-  const { model, prompt, key } = validate(input, apiKey);
+  const { model, prompt, key, maxOutputTokens } = validate(input, apiKey);
   const { body, traceId } = await post('/openai/chat/completions', key, {
     model,
     messages: [{ role: 'user', content: prompt }],
     stream: false,
     store: false,
-    max_completion_tokens: input.maxOutputTokens
+    max_completion_tokens: maxOutputTokens
   });
   const choice = Array.isArray(body.choices) && body.choices.length === 1 ? object(body.choices[0]) : undefined;
   const message = object(choice?.message);
@@ -96,14 +97,14 @@ export async function chatCompletion(input: TextInput, apiKey: string): Promise<
 }
 
 export async function responseText(input: TextInput, apiKey: string): Promise<TextOutput> {
-  const { model, prompt, key } = validate(input, apiKey);
+  const { model, prompt, key, maxOutputTokens } = validate(input, apiKey);
   const { body, traceId } = await post('/openai/responses', key, {
     model,
     input: prompt,
     stream: false,
     background: false,
     store: false,
-    max_output_tokens: input.maxOutputTokens
+    max_output_tokens: maxOutputTokens
   });
   if (body.status !== 'completed' || !Array.isArray(body.output) || typeof body.model !== 'string' || !body.model) {
     throw new Error('Ace Data Cloud did not return a completed text response.');
