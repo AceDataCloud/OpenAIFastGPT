@@ -1,6 +1,9 @@
+export type HistoryTurn = { role: 'user' | 'assistant'; content: string };
+
 export type TextInput = {
   model?: string;
   prompt: string;
+  history?: HistoryTurn[] | null | undefined;
   maxOutputTokens?: number;
   confirmed?: boolean;
 };
@@ -27,7 +30,9 @@ function tokens(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-function validate(input: TextInput, apiKey: string): { model: string; prompt: string; key: string; maxOutputTokens: number } {
+function validate(input: TextInput, apiKey: string): {
+  model: string; prompt: string; history: HistoryTurn[]; key: string; maxOutputTokens: number;
+} {
   const key = apiKey.trim();
   if (!key || /^Bearer\s/i.test(key)) throw new Error('Enter the application API key without the Bearer prefix.');
   const model = input.model == null ? 'gpt-4.1-mini' : typeof input.model === 'string' ? input.model.trim() : '';
@@ -38,8 +43,22 @@ function validate(input: TextInput, apiKey: string): { model: string; prompt: st
   if (!Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 4096) {
     throw new Error('Set the output token limit between 1 and 4096.');
   }
+  const rawHistory: unknown = input.history ?? [];
+  if (!Array.isArray(rawHistory) || rawHistory.length > 40) throw new Error('Provide at most 40 text history turns.');
+  const history: HistoryTurn[] = [];
+  let historyChars = 0;
+  for (const rawTurn of rawHistory) {
+    const turn = object(rawTurn);
+    if (!turn || (turn.role !== 'user' && turn.role !== 'assistant') ||
+        typeof turn.content !== 'string' || !turn.content.trim() || turn.content.length > 8000) {
+      throw new Error('Each history turn must have a user or assistant role and nonempty text up to 8000 characters.');
+    }
+    historyChars += turn.content.length;
+    if (historyChars > 64000) throw new Error('Keep the combined history within 64000 characters.');
+    history.push({ role: turn.role, content: turn.content });
+  }
   if (input.confirmed !== true) throw new Error('Confirm the billable request before running this tool.');
-  return { model, prompt, key, maxOutputTokens };
+  return { model, prompt, history, key, maxOutputTokens };
 }
 
 async function post(path: string, key: string, payload: unknown): Promise<{ body: Record<string, unknown>; traceId: string }> {
@@ -69,10 +88,10 @@ async function post(path: string, key: string, payload: unknown): Promise<{ body
 }
 
 export async function chatCompletion(input: TextInput, apiKey: string): Promise<TextOutput> {
-  const { model, prompt, key, maxOutputTokens } = validate(input, apiKey);
+  const { model, prompt, history, key, maxOutputTokens } = validate(input, apiKey);
   const { body, traceId } = await post('/openai/chat/completions', key, {
     model,
-    messages: [{ role: 'user', content: prompt }],
+    messages: [...history, { role: 'user', content: prompt }],
     stream: false,
     store: false,
     max_completion_tokens: maxOutputTokens
@@ -97,10 +116,12 @@ export async function chatCompletion(input: TextInput, apiKey: string): Promise<
 }
 
 export async function responseText(input: TextInput, apiKey: string): Promise<TextOutput> {
-  const { model, prompt, key, maxOutputTokens } = validate(input, apiKey);
+  const { model, prompt, history, key, maxOutputTokens } = validate(input, apiKey);
   const { body, traceId } = await post('/openai/responses', key, {
     model,
-    input: prompt,
+    input: history.length
+      ? [...history, { role: 'user', content: prompt }].map((turn) => ({ type: 'message', ...turn }))
+      : prompt,
     stream: false,
     background: false,
     store: false,

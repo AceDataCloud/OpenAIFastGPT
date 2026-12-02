@@ -55,6 +55,42 @@ test('omitted optional inputs receive defaults when the host does not apply sche
   expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({ model: 'gpt-4.1-mini', input: 'Hello', stream: false, background: false, store: false, max_output_tokens: 1024 });
 });
 
+test('both endpoints forward explicit prior text turns without creating server-side state', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(Response.json(chat)).mockResolvedValueOnce(Response.json(responses));
+  vi.stubGlobal('fetch', fetchMock);
+  const history = [
+    { role: 'user' as const, content: 'What is the capital of France?' },
+    { role: 'assistant' as const, content: 'Paris.' }
+  ];
+  const current = { ...input, prompt: 'What country is that in?', history };
+  await chatCompletion(current, 'fixture-key');
+  await responseText(current, 'fixture-key');
+  const chatBody = JSON.parse(fetchMock.mock.calls[0]![1].body);
+  const responsesBody = JSON.parse(fetchMock.mock.calls[1]![1].body);
+  expect(chatBody.messages).toEqual([...history, { role: 'user', content: current.prompt }]);
+  expect(responsesBody.input).toEqual([
+    ...history.map((turn) => ({ type: 'message', ...turn })),
+    { type: 'message', role: 'user', content: current.prompt }
+  ]);
+  expect(chatBody.store).toBe(false);
+  expect(responsesBody.store).toBe(false);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('rejects unsupported, empty and oversized history before a paid request', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  for (const history of [
+    [{ role: 'system', content: 'unexpected' }],
+    [{ role: 'assistant', content: '' }],
+    Array.from({ length: 41 }, () => ({ role: 'user', content: 'x' })),
+    Array.from({ length: 9 }, () => ({ role: 'user', content: 'x'.repeat(8000) }))
+  ]) {
+    await expect(chatCompletion({ ...input, history } as never, 'fixture-key')).rejects.toThrow('history');
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 test('confirmation, key, prompt, model and token bounds fail before any request', async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);

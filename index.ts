@@ -26,6 +26,14 @@ const inputSchema = z.object({
     description: 'One prompt or text from a preceding workflow node.',
     isToolParam: true
   } satisfies InputSchemaMetaType),
+  history: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string().min(1).max(8000)
+  })).max(40).optional().meta({
+    title: 'Prior text turns',
+    description: 'Optional user/assistant text messages from this same conversation; passed in order and billed as input.',
+    isToolParam: true
+  } satisfies InputSchemaMetaType),
   maxOutputTokens: z.number().int().min(1).max(4096).default(1024).meta({
     title: 'Maximum output tokens',
     description: 'Limit passed to the selected API.'
@@ -63,13 +71,13 @@ const responses = createToolHandler({
 export default defineToolSet({
   manifest: {
     pluginId: 'acedataOpenAI',
-    version: '0.1.1',
+    version: '0.1.2',
     name: { en: 'Ace Data Cloud OpenAI Text', 'zh-CN': 'Ace Data Cloud OpenAI 文本' },
     description: {
       en: 'Run one confirmed text request through Chat Completions or Responses with an Ace application key.',
       'zh-CN': '使用 Ace 应用密钥，通过 Chat Completions 或 Responses 确认并执行一次文本请求。'
     },
-    versionDescription: { en: 'Honor defaults in the FastGPT host', 'zh-CN': '兼容 FastGPT 宿主默认值' },
+    versionDescription: { en: 'Accept explicit prior text turns', 'zh-CN': '支持传入此前的文本对话' },
     author: 'Ace Data Cloud',
     repoUrl: 'https://github.com/AceDataCloud/OpenAIFastGPT',
     tutorialUrl: 'https://github.com/AceDataCloud/OpenAIFastGPT#quick-start',
