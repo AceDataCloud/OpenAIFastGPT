@@ -63,13 +63,13 @@ const responses = createToolHandler({
 export default defineToolSet({
   manifest: {
     pluginId: 'acedataOpenAI',
-    version: '0.1.0',
+    version: '0.1.1',
     name: { en: 'Ace Data Cloud OpenAI Text', 'zh-CN': 'Ace Data Cloud OpenAI 文本' },
     description: {
       en: 'Run one confirmed text request through Chat Completions or Responses with an Ace application key.',
       'zh-CN': '使用 Ace 应用密钥，通过 Chat Completions 或 Responses 确认并执行一次文本请求。'
     },
-    versionDescription: { en: 'Initial FastGPT release', 'zh-CN': '首个 FastGPT 版本' },
+    versionDescription: { en: 'Honor defaults in the FastGPT host', 'zh-CN': '兼容 FastGPT 宿主默认值' },
     author: 'Ace Data Cloud',
     repoUrl: 'https://github.com/AceDataCloud/OpenAIFastGPT',
     tutorialUrl: 'https://github.com/AceDataCloud/OpenAIFastGPT#quick-start',
